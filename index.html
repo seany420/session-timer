@@ -57,7 +57,7 @@ input[type=range]{flex:1;min-width:120px;padding:0;accent-color:var(--accent)}
     <h2>Session</h2>
     <div class="row"><label for="len">Length in minutes</label><input id="len" type="number" min="1" max="240" step="1"></div>
     <div class="row"><label for="ending">How it ends</label>
-      <select id="ending"><option value="shuffle">Surprise me</option><option value="gun">The gun</option><option value="chair">The chair</option><option value="pop">Head pop</option><option value="shelf">The bookshelf</option></select></div>
+      <select id="ending"><option value="shuffle">Surprise me</option><option value="gun">The gun</option><option value="chair">The chair</option><option value="pop">Head pop</option><option value="shelf">The bookshelf</option><option value="clock">The clock</option><option value="paper">Paper cuts</option></select></div>
     <div class="row"><label for="endSound">Sound at the end</label>
       <select id="endSound"><option value="bowl">Singing bowl</option><option value="bell">Bell</option><option value="gunshot">Match the scene</option><option value="none">Silent</option></select></div>
     <div class="row"><label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step=".05"></div>
@@ -126,6 +126,8 @@ function sound(name){
   if(name==='pop'){noise(t,.25,5000,.9);slide(t,.18,500,70,.7,'sine');noise(t+.15,.7,700,.5)}
   if(name==='chair'){slide(t,.5,300,60,.6,'sine');for(const d of [1,1.5,2,2.5])noise(t+d,.22,1500,.6);slide(t+3.3,.9,95,55,.8,'sawtooth')}
   if(name==='shelf'){slide(t,.45,70,190,.5,'sawtooth');slide(t+.5,.6,400,70,.5,'triangle');for(const d of [1.1,1.45,1.8])noise(t+d,.3,1200,.7);slide(t+2.4,1.4,80,45,.6,'sawtooth')}
+  if(name==='clock'){for(const d of [0,.17,.34])tone(1500,t+d,.05,.5,'square');slide(t+.48,.16,250,1400,.4,'sawtooth');noise(t+.58,.3,3500,.9);tone(95,t+1.5,.18,.7);tone(80,t+1.75,.15,.4)}
+  if(name==='paper'){for(let i=0;i<22;i++)noise(t+i*.08,.09,6000,.45);tone(75,t+3.2,.25,1);noise(t+3.2,.12,900,.8)}
   if(name==='gunshot'){
     const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*1.4,ac.sampleRate),a=b.getChannelData(0);
     for(let i=0;i<a.length;i++){const s=i/ac.sampleRate;a[i]=(Math.random()*2-1)*(Math.exp(-s*28)+.18*Math.exp(-s*4))}
@@ -166,8 +168,8 @@ function toggle(){
   if(elapsed()>=total())return;audio();preview=null;
   if(S.running){S.accum=elapsed();S.running=false}else{S.startedAt=Date.now();S.running=true}
   last=elapsed();save();tick();awake()}
-const ENDINGS=['gun','chair','pop','shelf'];
-const endingFor=seed=>ENDINGS.includes(S.ending)?S.ending:ENDINGS[Math.floor(hash(seed*13+5)*4)];
+const ENDINGS=['gun','chair','pop','shelf','clock','paper'];
+const endingFor=seed=>ENDINGS.includes(S.ending)?S.ending:ENDINGS[Math.floor(hash(seed*13+5)*ENDINGS.length)];
 const endSound=()=>S.endSound!=='gunshot'?S.endSound:S.plain?'bowl':endingFor(S.seed)==='gun'?'gunshot':endingFor(S.seed);
 const PICKS=[15,20,25,30,45,50,60,90];
 function picker(){const o=PICKS.includes(S.len)?PICKS:[...PICKS,S.len].sort((a,b)=>a-b);
@@ -399,12 +401,12 @@ function seatLip(X,p,t,z,gulp){
   if(z>3.3){const f=clamp((z-3.3)/.7);at(mix(X,X-190,f),mix(650,828,f*f)-Math.sin(f*3.14)*130,f*6.4,()=>{c.strokeStyle='#2b2530';c.lineWidth=5;for(const s of [-1,1]){c.beginPath();c.roundRect(s*25-21,-14,42,34,12);c.stroke()}});
     at(mix(X,X+185,f),mix(650,826,f*f)-Math.sin(f*3.14)*150,f*5,()=>shape('#5a3524',rr(-31,-14,62,28,13)))}}
 const chairD=[[-88,90,8],[-50,120,6],[-12,70,7],[34,125,8],[70,85,6],[92,110,7]].map(([x,L,w])=>drip(500+x,664,L,w,R(0,2.5)));
-function stump(X,y,z,t){ // cartoon balloon logic: a collar and a small fountain
+function stump(X,y,z,t,specs){ // cartoon balloon logic: a collar and a small fountain
   shape(RED,ell(X,y,20,9),4);const g=.35+.65*Math.exp(-z*.35),pulse=.8+.2*Math.sin(t*7);
   c.fillStyle=RED;for(let i=0;i<14;i++){const f=(t*1.5+i/14)%1,v=(i%7-3)*24*g;c.beginPath();c.ellipse(X+v*f,y-f*(1-f)*4*95*g*pulse+f*40,5*(1.2-f),8*(1.2-f),0,0,7);c.fill()}
   c.beginPath();c.ellipse(X,484,smooth(.1,8,z)*42,smooth(.1,12,z)*62,0,0,7);c.fill();
   drawDrips(stumpD,z,RED);
-  const f=clamp(z/1.1);if(f<1||z>1)at(mix(X,X-215,f),mix(340,826,f*f)-Math.sin(f*3.14)*170,f*9.4,()=>{c.strokeStyle='#2b2530';c.lineWidth=5;for(const s of [-1,1]){c.beginPath();c.roundRect(s*25-21,-14,42,34,12);c.stroke()}})}
+  const f=clamp(z/1.1);if(specs)at(mix(X,X-215,f),mix(340,826,f*f)-Math.sin(f*3.14)*170,f*9.4,()=>{c.strokeStyle='#2b2530';c.lineWidth=5;for(const s of [-1,1]){c.beginPath();c.roundRect(s*25-21,-14,42,34,12);c.stroke()}})}
 const stumpD=[[-30,90,6],[-8,130,7],[16,150,6],[36,100,5]].map(([x,L,w])=>drip(500+x,440,L,w,R(.4,2)));
 /* the bookshelf */
 const DEN=[1410,332],GAPS=[[1352,449,.14],[1452,215,.3],[1356,566,.46],[1466,566,.6],[1346,215,.74]];
@@ -427,14 +429,54 @@ function grab(p,t,z){
     if(l>.6){for(const y of [505,552])limb([[418,y+10],[460,y+24],[540,y+16],[584,y-6]],mix(0,30,smooth(.6,1,l))+1,HIDE)}c.restore()}
   else if(z>3){const q=smooth(3,4.5,z),tp=tentacle([1262,205],[1370,190],[1330,110],q,40,t); // it took the clipboard, and it's taking notes
     if(tp&&q>.3)at(tp[0]-20,tp[1]+20,-.1+Math.sin(t*2)*.05,()=>{shape('#7a4a2b',rr(-44,-40,88,76,6));shape('#fbf5e6',rr(-37,-31,74,60,2),3);shape('#9aa0a6',rr(-14,-47,28,13,4),3);c.strokeStyle='#8d8791';c.lineWidth=2.5;const n=1+Math.floor((z*.4)%5);for(let i=0;i<n;i++){c.beginPath();c.moveTo(-28,-20+i*11);c.lineTo(26,-20+i*11);c.stroke()}})}}
-const LAST={chair:['...Hello?'],pop:['Is that my time?'],shelf:['So, same time next week?']};
+/* the clock: its long hand grows all session, then takes one last swing */
+const CUT=.57,TICK=t=>(Math.floor(t)+smooth(0,.22,t%1))*.5236;
+function blade(p,t,z){
+  const a0=TICK(t-z),turn=6.2832,aim=3.14+turn*Math.ceil((a0-3.14)/turn),a=z>0?mix(aim-(aim-a0),aim,smooth(0,.4,z))+smooth(.5,.64,z)*1.9:a0,
+    L=z>0?mix(292,430,smooth(.05,.45,z)):mix(52,292,Math.pow(smooth(.04,1,p),.85)),w=mix(3,11,smooth(0,.6,p));
+  if(p>.04)at(800,165,a,()=>{const g=c.createLinearGradient(-w,0,w,0);g.addColorStop(0,'#eef2f5');g.addColorStop(.5,'#b9c3cc');g.addColorStop(.52,'#7d8893');g.addColorStop(1,'#5b6570');
+    shape(g,k=>{k.moveTo(-w*.5,26);k.lineTo(-w*.6,-L*.62);k.quadraticCurveTo(-w*2.6,-L*.8,0,-L);k.quadraticCurveTo(w*2.6,-L*.8,w*.6,-L*.62);k.lineTo(w*.5,26);k.closePath()},4);
+    if(z>CUT){c.fillStyle=RED;c.beginPath();c.moveTo(0,-L);c.quadraticCurveTo(w*2.4,-L*.8,w*.5,-L*.66);c.lineTo(-w*.5,-L*.72);c.quadraticCurveTo(-w*2.2,-L*.82,0,-L);c.fill()}});
+  shape(INK,ell(800,165,9,9),0);
+  const o=smooth(.55,.7,p);if(o)for(const s of [-1,1])monsterEye(800+s*24,146,15,z>1?-.9:-.6,z>1?.5:.35,Math.max(1-o,t%5.3<.15?1:0));
+  if(z>CUT)drawDrips(bladeD(a,L),z-CUT,RED)}
+function bladeD(a,L){return [.72,.82,.9,.97].map((f,i)=>({x:800+Math.sin(a)*L*f,y:165-Math.cos(a)*L*f+4,L:[70,120,95,150][i],w:5,start:.4+i*.5,per:2.6+i*.5,ph:i*.23,tau:6+i*2}))}
+/* paper cuts: the insurance slot never stops */
+const SLOT=[800,352],h2=(i,k)=>hash(i*97+k*1013+11);
+const CUTS=Array.from({length:30},(_,i)=>({at:.08+i*.03,a:(h2(i,1)-.5)*1.5,l:10+h2(i,2)*13,x:h2(i,3),y:h2(i,4),aid:i%4===1}));
+function cut(q,x,y,p,z){const a=smooth(q.at,q.at+.02,p);if(!a)return;at(x,y,q.a,()=>{
+    if(q.aid&&p>q.at+.1&&z<.2){shape('#e9b98f',rr(-17,-6,34,12,6),2.5);c.fillStyle='#d49a6c';c.fillRect(-6,-5,12,10);return}
+    c.strokeStyle=RED;c.lineWidth=4;c.lineCap='round';c.beginPath();c.moveTo(-q.l*a,0);c.lineTo(q.l*a,0);c.stroke()});
+  if(q.aid)return;const d=6+smooth(q.at,q.at+.3,p)*20;c.strokeStyle=RED;c.lineWidth=3.5;c.beginPath();c.moveTo(x,y);c.lineTo(x,y+d);c.stroke()}
+function faceCuts(p,z){CUTS.forEach((q,i)=>{if(i%2===0){const s=i%4?1:-1;cut(q,s*(12+q.x*34),i%3?18+q.y*24:-34+q.y*10,p,z)}})}
+function bodyCuts(X,p,z){CUTS.forEach((q,i)=>{if(i%2)cut(q,X-54+q.x*108,455+q.y*85,p,z)})}
+function sheet(x,y,a,flip,k,bloody){at(x,y,a,()=>{c.scale(k*(.35+.65*Math.abs(Math.cos(flip))),k);shape('#fbf5e6',rr(-22,-28,44,56,2),3);c.strokeStyle='#9a949c';c.lineWidth=2;c.beginPath();for(let i=0;i<5;i++){c.moveTo(-15,-18+i*9);c.lineTo(i===4?2:15,-18+i*9)}c.stroke();
+    if(bloody){c.fillStyle=RED;c.beginPath();c.arc(-8,4,7,0,7);c.arc(6,-9,4,0,7);c.arc(9,14,5,0,7);c.fill()}})}
+function mailSlot(p,t,z){const open=z>0&&z<2.3?1:.3+.3*Math.abs(Math.sin(t*mix(1,6,p)));
+  shape('#c9a04e',rr(SLOT[0]-66,SLOT[1]-34,132,64,7));shape('#17121b',rr(SLOT[0]-50,SLOT[1]-3,100,8+open*14,3),4);
+  c.fillStyle=INK;c.font='700 17px "Avenir Next","Segoe UI",system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('PRIOR AUTH',SLOT[0],SLOT[1]-18)}
+function litter(p,z){const n=Math.floor(p*26)+Math.floor(clamp(z/2)*16);for(let i=0;i<n;i++)sheet(270+h2(i,5)*470,775+h2(i,6)*75,h2(i,7)*6,0,.95,i>8&&i%3===0)}
+function mail(p,t){ // each sheet flies at her, nicks her, and flutters down
+  const n=1+Math.floor(p*8);for(let i=0;i<n;i++){const per=mix(6.5,2.6,p),f=(t/per+i/n)%1,ty=300+h2(i,8)*250,tx=470+h2(i,9)*90;
+    if(f<.42){const q=f/.42;sheet(mix(SLOT[0],tx,q),mix(SLOT[1],ty,q)-Math.sin(q*3.14)*40,-q*7+i,t*9,.85,false)}
+    else{const q=(f-.42)/.58;sheet(tx-q*150-Math.sin(q*9)*26,mix(ty,810,q*q),Math.sin(q*9)*.7,q*7,.85,p>.3&&i%2===0)}}}
+function shred(p,t,z){
+  if(z<2.3)for(let i=0;i<64;i++){const q=(z-i*.03)/.32;if(q>0&&q<1)sheet(mix(SLOT[0],500+(h2(i,10)-.5)*190,q),mix(SLOT[1],300+h2(i,11)*340,q),q*9+i,z*20+i,1,q>.8&&z>.5)}
+  if(z>.3&&z<2.6){const n=Math.floor(110*smooth(.3,1.25,z)*(1-smooth(1.9,2.6,z)));for(let i=0;i<n;i++){const a=i*2.4+z*9,q=Math.sqrt((i+.5)/110);sheet(500+Math.cos(a)*q*135,475+Math.sin(a)*q*225,a*2,z*12+i,1.35,i%3===0)}}
+  if(z>1.5){ // what's left: a pile, her glasses, and 1 hand still initialing
+    const w=z<9?Math.sin(t*9):0;limb([[548,600],[556,548],[540+w*7,505]],32,'#d99a4e');limb([[534+w*7,512],[556+w*7,466]],4,'#2e6fa8');shape('#dba27c',ell(540+w*7,496,17,15));
+    for(let i=0;i<44;i++){const f=i/44,ww=105*(1-f*.72);sheet(500+(h2(i,12)-.5)*2*ww,652-f*105,h2(i,13)*6,0,1,i%2===0)}
+    at(462,538,-.2,()=>{c.strokeStyle='#2b2530';c.lineWidth=5;for(const s of [-1,1]){c.beginPath();c.roundRect(s*25-21,-14,42,34,12);c.stroke()}c.beginPath();c.moveTo(-4,0);c.lineTo(4,0);c.stroke()})}
+  if(z>2.6){const f=smooth(2.6,3.05,z);at(mix(SLOT[0],500,f),mix(SLOT[1],432,f),mix(-3,-.06,f),()=>{shape('#fbf5e6',rr(-62,-44,124,88,3),4);c.strokeStyle='#9a949c';c.lineWidth=2.5;c.beginPath();for(let i=0;i<6;i++){c.moveTo(-50,-30+i*12);c.lineTo(50,-30+i*12)}c.stroke();
+      if(z>3.2){const k=mix(2.4,1,smooth(3.2,3.32,z));c.rotate(-.22);c.scale(k,k);c.strokeStyle=c.fillStyle='#c01622';c.lineWidth=5;c.strokeRect(-54,-19,108,38);c.font='800 25px "Avenir Next","Segoe UI",system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('DENIED',0,1)}})}}
+const LAST={chair:['...Hello?'],pop:['Is that my time?'],shelf:['So, same time next week?'],clock:['But I had one more thing.'],paper:['Does this count toward my deductible?']};
 
 function therapist(p,t,zEnd,part='all'){
-  const X=500,GUN=E==='gun',z=GUN?zEnd:0,EAT=E==='chair',POP=E==='pop',popped=POP&&zEnd>0;
+  const X=500,GUN=E==='gun',z=GUN?zEnd:0,EAT=E==='chair',POP=E==='pop',CUTOFF=E==='clock'&&zEnd>CUT,PAPER=E==='paper',popped=POP&&zEnd>0||CUTOFF;
   const gulp=EAT?smooth(0,.45,zEnd):0,sk=EAT?smooth(.04,1,p)*272+gulp*190:0,hs=POP?1+Math.pow(p,1.4)*.95+smooth(.9,1,p)*(.12+Math.sin(t*22)*.025):1;
   const shot=z>0,d=smooth(0,1,p),end=smooth(.8,1,p);
   // composed on the outside: keeps nodding, writing and smiling while the other arm rises
-  const cyc=t%14,G=B.T,look=B.id&&B.q<.97&&!shot?(B.id==='tissue'&&B.q<.2?0:1):cyc<5?0:cyc<11?1:2; // 0 notes, 1 patient, 2 clock
+  const cyc=t%14,G=B.T,look=CUTOFF?1:B.id&&B.q<.97&&!shot?(B.id==='tissue'&&B.q<.2?0:1):cyc<5?0:cyc<11?1:2; // 0 notes, 1 patient, 2 clock
   const L=[[.3,.9],[.95,.05],[.9,-.85]][look];
   const slow=calm.matches?.25:1,tr=shot?0:(d*d*1.5+end*2.5)*slow,jx=Math.sin(t*31)*tr*.6+Math.sin(t*47)*tr*.4,jy=Math.cos(t*37)*tr*.6;
   const hit=shot?smooth(0,.14,z):0,sl=shot?smooth(.25,1.3,z):0;
@@ -450,8 +492,10 @@ function therapist(p,t,zEnd,part='all'){
   shape('#f3ead7',poly([X-22,416+br],[X+22,416+br],[X,500]),4);shape(null,k=>{k.moveTo(X,500);k.lineTo(X,636)},4);
   shape(skin,rr(X-17,382+br,34,46,10),4);
   if(shot){c.fillStyle=RED;c.beginPath();c.ellipse(X+34,455,smooth(.3,14,z)*42,smooth(.3,22,z)*105,-.15,0,7);c.fill()}
-  if(popped)stump(X,392+br,zEnd,t);
-  else at(X+(lean-bl)*.6+jx+hit*26,336+br+nod+jy+sl*44-B.bob-(hs-1)*60,shot?hit*.42+sl*.22:look===2?.09:look===1?.05:-.02,()=>{
+  if(PAPER)bodyCuts(X,p,zEnd);
+  if(popped)stump(X,392+br,CUTOFF?zEnd-CUT:zEnd,t,POP);
+  const roll=CUTOFF?clamp((zEnd-CUT)/.95):0,hop=CUTOFF?smooth(.95,1.1,zEnd-CUT)*(1-smooth(1.1,1.35,zEnd-CUT))*26:0; // the head lands beside the chair, still nodding
+  if(!(POP&&popped))at(CUTOFF?mix(X,278,roll):X+(lean-bl)*.6+jx+hit*26,CUTOFF?mix(336,792,roll*roll)-Math.sin(roll*3.14)*150-hop+nod:336+br+nod+jy+sl*44-B.bob-(hs-1)*60,CUTOFF?-roll*6.05:shot?hit*.42+sl*.22:look===2?.09:look===1?.05:-.02,()=>{
     c.scale(hs,hs);
     shape(HAIR,ell(sl*10,-74+sl*4,27,24));shape(HAIR,ell(0,-16,68,66));
     if(d>.25){c.strokeStyle=INK;c.lineWidth=3;for(let i=0;i<7;i++){const a=-2.7+i*.36,q=(d-.25)*34;c.beginPath();c.moveTo(Math.cos(a)*64,-16+Math.sin(a)*62);c.quadraticCurveTo(Math.cos(a)*(68+q),-16+Math.sin(a)*(66+q),Math.cos(a+.2)*(66+q),-16+Math.sin(a+.2)*(64+q)+Math.sin(t*3+i)*2);c.stroke()}}
@@ -462,6 +506,7 @@ function therapist(p,t,zEnd,part='all'){
     eyes({open:GUN?mix(look?10:8,look?13:9,end):mix(look?10:8,17,end),shut:shot?smooth(.05,.2,z):t%4.3<.13||squeeze?1:0,lx:L[0],ly:L[1],pupil:mix(5,3.8,d),brow:shot?.1:mix(0,.95,d)+twitch,red:d*.7});
     at(sl*7,sl*9,sl*.2,()=>{c.strokeStyle='#2b2530';c.lineWidth=4;for(const s of [-1,1]){c.beginPath();c.roundRect(s*25-21,-22,42,36,12);c.stroke()}c.beginPath();c.moveTo(-4,-7);c.lineTo(4,-7);c.stroke()});
     shape(null,k=>{k.moveTo(0,8);k.quadraticCurveTo(9,20,-2,22)},4);
+    if(PAPER)faceCuts(p,zEnd);
     if(POP){const v=smooth(.3,1,p);c.fillStyle='rgba(215,40,40,'+v*.38+')';c.beginPath();c.ellipse(0,4,55,61,0,0,7);c.fill();
       c.strokeStyle='rgba(110,30,90,'+v*.8+')';c.lineWidth=2.5;for(const m of [-1,1]){c.beginPath();c.moveTo(m*52,-2);c.lineTo(m*43,-12);c.lineTo(m*47,-22);c.lineTo(m*36,-34);c.moveTo(m*43,-12);c.lineTo(m*37,-20);c.moveTo(m*46,28);c.lineTo(m*36,34);c.lineTo(m*34,46);c.stroke()}}
     if(shot)shape('#4a1a22',ell(2,43,10,5),4);
@@ -486,7 +531,7 @@ function therapist(p,t,zEnd,part='all'){
     c.strokeStyle='#8d8791';c.lineWidth=2.5;const n=Math.floor(clamp(p)*6)+1,mess=d*5;
     if(ch>.35){const fc=['#f0c04a','#8fc27a','#7fb3d6','#e08a6a','#b79ad0','#d9534f'];for(let i=0;i<6;i++){const x=-30+i%3*30,y=-20+Math.floor(i/3)*36;shape(fc[i],ell(x,y,12,12),2.5);c.fillStyle=INK;for(const o of [-4,4]){c.beginPath();c.arc(x+o,y-3,1.8,0,7);c.fill()}c.lineWidth=2;c.strokeStyle=INK;c.beginPath();const m=[4,2,0,-2,-4,-6][i];c.moveTo(x-5,y+5-m*.3);c.quadraticCurveTo(x,y+5+m,x+5,y+5-m*.3);c.stroke()}}
     else for(let i=0;i<n;i++){c.beginPath();const x1=i===n-1?-6:36;for(let x=-38;x<=x1;x+=6)c.lineTo(x,-26+i*10+(x/6%2?1:-1)*mess*(i/6));c.stroke()}
-    if(shot||popped){c.fillStyle=RED;for(const [x,y,q] of specks.slice(0,9)){c.beginPath();c.arc(x*.7,y*.6,q*smooth(.15,.3,zEnd),0,7);c.fill()}}});
+    if(shot||popped||PAPER){c.fillStyle=RED;for(const [x,y,q] of specks.slice(0,PAPER?18:9)){c.beginPath();c.arc(x*(PAPER?.8:.7),y*(PAPER?.75:.6),q*(PAPER?smooth(.35,1,p)*1.7:smooth(.15,.3,zEnd)),0,7);c.fill()}}});
   const wr=shot||fall?0:popped?1:look===0||G.nod?1-G.w:.08*(1-G.w),wx=Math.sin(t*9)*7*wr+((t*6)%30)*wr,wy=Math.sin(t*17)*3*wr;
   const slack=EAT?1-smooth(.35,.7,p):1,low=a=>EAT?[mix(X,a[0],.55+.45*slack),Math.min(a[1]+sk,650)]:a,rs=low(onBody(X,lean,X+72,468+br)),rh=toward([X+34+wx+sl*30+cx+fall*10,604+wy+sl*22+cy+fall*18],G.h,G.w);arm(rs,rh,92,92,mix(-1,outBend(1,rs,rh),G.w)*slack,34,KNIT);
   if(B.tissue==='T')tissue(...rh,t);
@@ -574,7 +619,7 @@ function patient(p,t,z){
 const headSplat=splat(-52,-12,17,.03),headD=[{x:-50,y:-6,L:62,w:7,start:.3,per:2.2,ph:0,tau:3},{x:-40,y:0,L:58,w:5,start:.7,per:3,ph:.4,tau:4},{x:8,y:46,L:26,w:4,start:1.2,per:2.6,ph:.2,tau:4}];
 
 function draw(p,z,t,clock,slot,sd){
-  E=endingFor(sd);const zb=Math.max(0,z-({chair:1,shelf:1.1}[E]||0)),bloody=zb>0,SHELF=E==='shelf'; // zb: seconds since the mess began
+  E=endingFor(sd);const zb=Math.max(0,z-({chair:1,shelf:1.1,clock:CUT,paper:.45}[E]||0)),bloody=zb>0,SHELF=E==='shelf'; // zb: seconds since the mess began
   B=z>0?NONE:beatAt(clock,slot,p,sd,t);
   const w=cv.clientWidth,h=cv.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
@@ -584,11 +629,16 @@ function draw(p,z,t,clock,slot,sd){
   const sh=bloody&&!calm.matches?Math.exp(-zb*6)*16:0,flip=fn=>{c.save();if(SHELF){c.translate(1900,0);c.scale(-1,1)}fn();c.restore()}; // bookshelf blood travels the other way
   c.setTransform(k,0,0,k,cv.width/2-mid*k+Math.sin(z*90)*sh*k,cv.height/2-440*k+Math.cos(z*70)*sh*k);
   room(p,t,z);
+  const PAPER=E==='paper',CLOCK=E==='clock';
   if(SHELF){shelfEyes(p,t,z);if(!shot)reach(p,t)}
+  if(PAPER)mailSlot(p,t,z);
   if(bloody)flip(()=>{drawSplats(wall,zb,RED);drawDrips(wallD,zb,RED,630);
     const q=1-Math.exp(-Math.max(0,zb-1)/25),y=SHELF?700:815;c.fillStyle=DARK;c.beginPath();c.ellipse(480,y,q*270,q*42,0,0,7);c.fill();c.fillStyle='rgba(255,170,160,.16)';c.beginPath();c.ellipse(530,y-7,q*120,q*9,0,0,7);c.fill()});
   c.fillStyle='rgba(0,0,0,.25)';for(const x of [500,1080]){c.beginPath();c.ellipse(x,815,175,24,0,0,7);c.fill()}
-  therapist(p,t,z,SHELF&&shot?'chair':'all');table(t,zb);patient(p,t,zb);if(SHELF&&shot)grab(p,t,z);
+  if(CLOCK&&(z===0||z>.75))blade(p,t,z);if(PAPER)litter(p,z);
+  therapist(p,t,z,SHELF&&shot||PAPER&&z>1.5?'chair':'all');table(t,zb);patient(p,t,zb);if(SHELF&&shot)grab(p,t,z);
+  if(PAPER){if(shot)shred(p,t,z);else mail(p,t)}
+  if(CLOCK&&z>0&&z<=.75)blade(p,t,z);
   const sunk=E==='chair'?smooth(.04,1,p)*272:0,big=E==='pop'?Math.pow(p,1.4):0;
   bubble(630+big*100,212+sunk*.75-big*40,548+B.T.lean*1.5+big*45,300+sunk-big*70,B.T.text,B.T.say);
   bubble(1200+B.P.ox*.5,200-B.P.U*.9,1132+B.P.lean*1.5+B.P.ox,296-B.P.U,B.P.text,B.P.say);
@@ -603,6 +653,7 @@ function draw(p,z,t,clock,slot,sd){
     if(E==='gun'&&z<.16&&!calm.matches){c.fillStyle='rgba(255,236,200,'+(1-z/.16)*.7+')';c.fillRect(-3000,-3000,7600,7600)}}
   // last words stay readable on top of the mess
   if(E==='chair')bubble(640,430,585,610,'*BURP*',smooth(3.3,3.45,z)*(1-smooth(4.9,5.1,z)));
+  if(CLOCK)bubble(330,650,298,728,"And that's our time.",smooth(3,3.2,z)*(1-smooth(5.8,6,z)));
   if(shot&&LAST[E])bubble(SHELF?900:1190,200,SHELF?1036:1132,296,LAST[E][0],smooth(6.5,6.8,z)*(1-smooth(12,12.3,z)));
 }
 function frame(now){
