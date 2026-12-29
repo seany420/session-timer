@@ -65,13 +65,18 @@ input[type=range]{flex:1;min-width:120px;padding:0;accent-color:var(--accent)}
     <div class="row"><label for="busy">How much they interact</label>
       <select id="busy"><option value="40">Now and then</option><option value="16">Often</option><option value="10.5">Nonstop</option></select></div>
     <div class="row"><label for="talk">Speech bubbles</label><input id="talk" type="checkbox"></div>
+    <h2>Running over</h2>
+    <div class="row"><label for="rats">Rats and points</label><input id="rats" type="checkbox"></div>
+    <p class="hint">Press Reset within a minute of time, or in the last 5 minutes, for +10. Each full minute over costs 5 and sends 2 more rats. At 10 minutes the patient is gone, which costs 25 more. Sessions set under 10 minutes are practice and don't count.</p>
+    <div id="score" class="hint"></div>
+    <div class="row"><button id="clearScore">Clear score</button></div>
     <h2>Dings</h2>
     <div id="dings"></div>
     <button id="add">Add a ding</button>
     <h2>Preview the scene</h2>
     <p class="hint">Preview never touches the running timer.</p>
     <div class="row"><input id="scrub" type="range" min="0" max="1.15" step=".001" value="0" aria-label="Scrub through the session"></div>
-    <div class="row"><button id="play">Play in 30 seconds</button><button id="live">Back to live</button></div>
+    <div class="row"><button id="play">Play in 30 seconds</button><button id="playRats">Play the rats</button><button id="live">Back to live</button></div>
     <h2>Keys</h2>
     <p class="hint">Space: start or pause. H or Escape: swap between the scene and a plain clock. While the plain clock is up, a scene sound plays the singing bowl instead.</p>
   </section>
@@ -92,7 +97,7 @@ const smooth=(a,b,v)=>{v=clamp((v-a)/(b-a));return v*v*(3-2*v)};
 
 /* ---------- state ---------- */
 const KEY='session-timer-v1';
-const defaults={len:50,vol:.6,endSound:'bowl',plain:false,busy:16,talk:true,ending:'shuffle',seed:1+Math.floor(Math.random()*1e6),running:false,startedAt:0,accum:0,
+const defaults={len:50,vol:.6,endSound:'bowl',plain:false,busy:16,talk:true,rats:true,score:0,streak:0,best:0,lost:0,note:'',ending:'shuffle',seed:1+Math.floor(Math.random()*1e6),running:false,startedAt:0,accum:0,
   dings:[{at:25,mode:'in',sound:'bell',on:true},{at:10,mode:'left',sound:'bell',on:true},{at:5,mode:'left',sound:'double',on:true}]};
 let S={...defaults};
 try{S={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
@@ -153,7 +158,7 @@ function tick(){
   $('fill').style.width=clamp(e/T)*100+'%';
   document.title=e>0?txt+' · Session timer':'Session timer';
   const muted=S.running&&(!ac||ac.state!=='running');
-  const msg=preview?'Previewing the scene':over?'Time. Reset when ready.':S.running?(muted?'Click anywhere to turn sound on':'In session'):e>0?'Paused':'Ready';
+  const msg=preview?'Previewing the scene':over?(!S.plain&&S.rats&&minutesOver()?ratCount(minutesOver())+' rats, \u2212'+cost(minutesOver())+' points':'Time. Reset when ready.'):S.running?(muted?'Click anywhere to turn sound on':'In session'):e>0?'Paused':S.note||'Ready';
   if($('status').textContent!==msg)$('status').textContent=msg;
   $('plainNote').textContent=over?'Time':muted?'Click anywhere to turn sound on':'';
   $('go').textContent=S.running&&!over?'Pause':e>0?'Resume':'Start';$('go').disabled=over;$('pick').disabled=e>0;
@@ -168,7 +173,7 @@ async function awake(){ // hold the screen on while a session runs
 document.addEventListener('visibilitychange',awake);addEventListener('pointerdown',awake);
 function toggle(){
   if(elapsed()>=total())return;audio();preview=null;
-  if(S.running){S.accum=elapsed();S.running=false}else{S.startedAt=Date.now();S.running=true}
+  if(S.running){S.accum=elapsed();S.running=false}else{S.startedAt=Date.now();S.running=true;S.note=''}
   last=elapsed();save();tick();awake()}
 const ENDINGS=['gun','chair','pop','shelf','clock','paper','loans','phone'];
 const endingFor=seed=>ENDINGS.includes(S.ending)?S.ending:ENDINGS[Math.floor(hash(seed*13+5)*ENDINGS.length)];
@@ -177,7 +182,18 @@ const PICKS=[15,20,25,30,45,50,60,90];
 function picker(){const o=PICKS.includes(S.len)?PICKS:[...PICKS,S.len].sort((a,b)=>a-b);
   $('pick').replaceChildren(...o.map(v=>el('option',{value:v,textContent:v+' min',selected:v===S.len})))}
 const newSeed=()=>{let n;do n=1+Math.floor(Math.random()*1e6);while(S.ending==='shuffle'&&endingFor(n)===endingFor(S.seed));return n}; // never the same ending twice in a row
-function reset(){S.seed=newSeed();S.running=false;S.accum=0;last=0;preview=null;$('scrub').value=0;save();tick();awake()}
+/* running over: 5 points a minute, capped once the patient is gone */
+const minutesOver=()=>Math.min(10,Math.max(0,Math.floor((elapsed()-total())/60)));
+const cost=m=>m*5+(m>=10?25:0),ratCount=m=>Math.min(18,m*2);
+function settle(){
+  const e=elapsed(),T=total(),m=minutesOver();S.note='';
+  if(!S.rats||S.len<10||e<T-Math.min(300,T*.1))return; // ended early or practice: no score
+  if(m===0){S.score+=10;S.streak++;S.best=Math.max(S.best,S.streak);S.note='On time. +10, score '+S.score}
+  else{S.score-=cost(m);S.streak=0;if(m>=10)S.lost++;S.note=(m>=10?'10+':m)+' min over. \u2212'+cost(m)+', score '+S.score}
+  scoreboard()}
+function rank(){const s=S.score;return s<-100?'License under review':s<0?'Supervision recommended':s<50?'Provisionally boundaried':s<150?'Good enough therapist':s<300?'Firm but warm':'Hard stop legend'}
+function scoreboard(){$('score').textContent=`Score ${S.score} (${rank()}). On-time streak ${S.streak}, best ${S.best}. Patients lost to rats: ${S.lost}.`}
+function reset(){settle();S.seed=newSeed();S.running=false;S.accum=0;last=0;preview=null;$('scrub').value=0;save();tick();awake()}
 function view(){$('plain').hidden=!S.plain;$('hide').textContent=S.plain?'Show scene':'Plain clock'}
 function swap(){S.plain=!S.plain;if(S.plain)$('panel').hidden=true;save();view()}
 $('go').onclick=toggle;$('reset').onclick=reset;$('hide').onclick=swap;
@@ -219,13 +235,16 @@ $('endSound').value=S.endSound;$('endSound').onchange=e=>{S.endSound=e.target.va
 $('ending').value=S.ending;$('ending').onchange=e=>{S.ending=e.target.value;changed()};
 $('scrub').oninput=e=>{preview={p:+e.target.value};tick()};
 $('play').onclick=()=>{preview={from:performance.now(),seed:newSeed()};tick()};
+$('playRats').onclick=()=>{preview={from:performance.now()-44000,seed:newSeed()};if(S.plain)swap();$('panel').hidden=true;tick()};
+$('rats').checked=S.rats;$('rats').onchange=e=>{S.rats=e.target.checked;changed()};
+$('clearScore').onclick=()=>{S.score=S.streak=S.best=S.lost=0;S.note='';save();scoreboard();tick()};
 $('live').onclick=()=>{preview=null;tick()};
 
 /* ---------- scene ---------- */
 /* a wave whose speed changes: adds up its phase frame by frame, so it stays smooth however long the page has been open */
 const waves={};let frameNo=0,step=0,lastT=null;
 function W(id,f){const w=waves[id]||(waves[id]={v:f*(lastT||0)%6283.185,n:frameNo});if(w.n!==frameNo){w.n=frameNo;w.v+=f*step}return w.v}
-const cv=$('scene'),c=cv.getContext('2d');
+const cv=$('scene');let c=cv.getContext('2d');
 const INK='#1b1720',RED='#a30d18',DARK='#6f0710';
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
@@ -552,6 +571,60 @@ function onHold(p,t,z){
   if(eat<1){c.save();if(pull>=1){c.beginPath();c.rect(MAW[0]-6,-3000,7000,7000);c.clip()}
     c.translate(ax,ay+(eat>0?Math.sin(t*50)*5:0));c.rotate(pull*1.5);c.scale(sc,sc);c.translate(-ANKLE[0],-ANKLE[1]);therapist(1,t,z,'body');lash(1);c.restore()}
   if(z>3.05){const f=clamp((z-3.05)/.6);at(mix(MAW[0],395,f),mix(MAW[1],826,f*f)-Math.sin(f*3.14)*90,f*6.5,()=>shape('#5a3524',rr(-31,-14,62,28,13)))}}
+/* ---------- overtime: every full minute sends 2 more rats, and by minute 10 he's bones ---------- */
+const GONE=600,CHAT=['Did something just touch my foot?','Anyway, where was I?','Ow. So my sister calls.','Are we running over?','I feel really heard today.','Do you have a cat?','I feel like I\'m losing myself.','You\'re such a good listener.','I feel hollow lately.','So anyway...'];
+const BITES=(()=>{const L=[],add=(y0,list)=>list.sort((a,b)=>b[1]-a[1]+(h2(L.length+a[0]|0,30)-.5)*50).forEach(b=>L.push(b));
+  const legs=[],body=[],arms=[],head=[];
+  for(const s of [-1,1])for(let i=0;i<7;i++)legs.push([1080+s*(i<2?58:50-i),810-i*29,36]);
+  for(let i=0;i<4;i++)for(let k=0;k<6;k++)body.push([1013+i*44,630-k*42,35]);
+  for(const s of [0,1])for(let i=0;i<6;i++)arms.push([s,i/5,33]); // resolved against the pose
+  for(let i=0;i<5;i++)for(let k=0;k<5;k++)head.push([(i-2)*36,72-k*39,31,1]);
+  add(0,legs);const mid=[...body.map(b=>[...b,0]),...arms.map(a=>[...a,2])];mid.sort((a,b)=>((b[3]?500+b[1]*60:b[1])-(a[3]?500+a[1]*60:a[1]))+(h2(a[0]|0,31)-.5)*70);L.push(...mid);
+  head.sort((a,b)=>b[1]-a[1]+(h2(a[0]+90|0,32)-.5)*40);L.push(...head);return L})();
+function biteSpot(b){const P=POSE;if(b[3]===1){const a=P.lean*.004;return[P.head[0]+b[0]*Math.cos(a)-b[1]*Math.sin(a),P.head[1]+b[1]*Math.cos(a)+b[0]*Math.sin(a)]}
+  if(b[3]===2){const A=b[0]?P.rs:P.ls,M=b[0]?P.re:P.le,Z=b[0]?P.hh:P.lh,f=(1-b[1])*2;return f<1?toward(A,M,f):toward(M,Z,f-1)}return b}
+function bone(a,b,w=13){for(const [e,col] of [[8,INK],[0,'#f4ecd6']]){c.strokeStyle=c.fillStyle=col;c.lineWidth=w+e;c.lineCap='round';c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();for(const o of [a,b])for(const k of [-1,1]){c.beginPath();c.arc(o[0]+k*w*.35,o[1],w*.62+e/2,0,7);c.fill()}}}
+function bones(t,ov,talk){const P=POSE,X=1080,at0=(x,y)=>onBody(X,P.lean,x,y);
+  for(const s of [-1,1]){bone([X+s*34,628],[X+s*54,686],15);bone([X+s*54,692],[X+s*50,790],12);shape('#f4ecd6',rr(X+s*52-32,790,60,20,9),4)}
+  shape('#f4ecd6',ell(X,618,52,24),4.5);for(const s of [-1,1])shape(INK,ell(X+s*22,620,10,8),0);
+  for(let y=425;y<610;y+=19)shape('#f4ecd6',ell(...at0(X,y),10,8),3.5);
+  for(let i=0;i<5;i++)for(const s of [-1,1]){const y=452+i*25,w=62-Math.abs(i-1.5)*6;for(const [lw,col] of [[15,INK],[8,'#f4ecd6']]){c.strokeStyle=col;c.lineWidth=lw;c.beginPath();c.moveTo(...at0(X+s*6,y));c.quadraticCurveTo(...at0(X+s*w*1.25,y-8),...at0(X+s*w*.72,y+20));c.stroke()}}
+  bone(P.ls,at0(X-8,446),10);bone(P.rs,at0(X+8,446),10);
+  for(const [a,m,h] of [[P.ls,P.le,P.lh],[P.rs,P.re,P.hh]]){bone(a,m,12);bone(m,h,10);shape('#f4ecd6',ell(...h,14,12),4);for(let i=-1;i<2;i++)bone(h,[h[0]+i*9,h[1]+22],3.5)}
+  at(...P.head,P.lean*.004,()=>{const j=talk?Math.abs(Math.sin(t*9))*12:2;
+    shape('#e6dcc0',rr(-30,36+j,60,24,11),4.5);shape('#f4ecd6',k=>{k.moveTo(-54,-4);k.bezierCurveTo(-58,-78,58,-78,54,-4);k.quadraticCurveTo(50,22,34,28);k.lineTo(32,46);k.lineTo(-32,46);k.lineTo(-34,28);k.quadraticCurveTo(-50,22,-54,-4);k.closePath()},5);
+    for(let i=-2;i<=2;i++){shape('#fffaf0',rr(i*12-5,38,10,11,2),2.2);shape('#fffaf0',rr(i*12-5,37+j+3,10,10,2),2.2)}
+    for(const s of [-1,1]){shape(INK,ell(s*23,-6,17,18),0);shape('#fffaf0',ell(s*23,-5,10,10),2);c.fillStyle=INK;c.beginPath();c.arc(s*23-4,-5,4,0,7);c.fill()}
+    shape(INK,poly([0,8],[-8,24],[8,24]),0)})}
+let layer=null;
+function gnawed(p,t,z,ov,talk){ // body on its own layer, bites cut out of it, bones showing through
+  const main=c,m=main.getTransform();
+  if(!layer)layer=document.createElement('canvas');if(layer.width!==cv.width||layer.height!==cv.height){layer.width=cv.width;layer.height=cv.height}
+  const l=layer.getContext('2d');l.setTransform(1,0,0,1,0,0);l.globalCompositeOperation='source-over';l.clearRect(0,0,layer.width,layer.height);l.setTransform(m);
+  c=l;try{patient(p,t,z,'body');
+    const B2=[];BITES.forEach((b,i)=>{const k=smooth(0,14,ov-60-i*(GONE-80)/BITES.length);if(k>0){const [x,y]=biteSpot(b);B2.push([x,y,b[2]*k,i])}});
+    for(const [op,e,col] of [['source-atop',7,'#8c0c16'],['source-atop',3,RED],['destination-out',0,'#000']]){l.globalCompositeOperation=op;l.fillStyle=col;l.beginPath();
+      for(const o of B2){const x=o[0],y=o[1],k=o[2],i=o[3];for(let n=0;n<7;n++){const a=n*.8976+i,q=k*.42+e*(k>6?1:.3),px=x+Math.cos(a)*k*.62,py=y+Math.sin(a)*k*.62;l.moveTo(px+q,py);l.arc(px,py,q,0,7)}l.moveTo(x+k*.7,y);l.arc(x,y,k*.7,0,7)}l.fill()}
+    l.globalCompositeOperation='source-over'}finally{c=main}
+  bones(t,ov,talk);
+  const a=1-smooth(GONE-12,GONE,ov);if(a>0){c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=a;c.drawImage(layer,0,0);c.restore()}}
+const PERCH=[[1006,806,0,1],[1168,806,0,-1],[1030,742,-1.35,1],[1134,730,1.35,-1],[1052,604,-.15,1],[1112,600,.15,-1],[966,548,0,1],[1206,546,0,-1],[1046,520,-1.2,1],[1122,500,1.2,-1],[1004,432,-.35,1],[1158,430,.35,-1],[1080,266,0,1],[960,812,0,1],[1216,812,0,-1],[1020,330,-1.4,1],[1142,322,1.4,-1],[1090,816,0,1]];
+function rat(x,y,a,dir,k,run,t,i){at(x,y,a,()=>{c.scale(dir*k,k);const f=['#6e6670','#574f58','#857a78'][i%3],b=run?Math.sin(t*26+i)*3:Math.sin(t*15+i*2)*2;
+    c.lineCap='round';for(const [w,col] of [[8,INK],[4,'#d9929a']]){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(-24,-8);c.bezierCurveTo(-44,-4,-46,-26+Math.sin(t*4+i)*8,-66,-14+Math.sin(t*5+i)*7);c.stroke()}
+    for(const [lx,q] of [[-14,0],[12,2]])limb([[lx,-6],[lx+(run?Math.sin(t*26+q+i)*9:3),1]],4,'#d9929a');
+    shape(f,k=>{k.moveTo(-28,-4);k.quadraticCurveTo(-30,-32+b*.4,2,-29);k.quadraticCurveTo(24,-28,34,-14+b);k.quadraticCurveTo(40,-8+b,30,-4+b);k.quadraticCurveTo(0,2,-28,-4);k.closePath()},4);
+    shape('#d9929a',ell(9,-29+b*.5,7,8),3);c.fillStyle='#ff4a3d';c.beginPath();c.arc(22,-17+b,3,0,7);c.fill();c.fillStyle='#d9929a';c.beginPath();c.arc(36,-10+b,3.4,0,7);c.fill();
+    if(!run){c.fillStyle=RED;c.beginPath();c.ellipse(31,-4+b,7,4,0,0,7);c.fill();for(let n=0;n<2;n++){const g=(t*1.8+n*.5+i*.3)%1;c.globalAlpha=1-g;c.beginPath();c.arc(34+g*14,-6-Math.sin(g*3.1)*16+g*12,2.6,0,7);c.fill()}c.globalAlpha=1}})}
+function rats(t,ov,rate,front){ // floor rats draw in front of everything, climbers over him
+  const n=ratCount(Math.floor(ov/60));for(let i=0;i<n;i++){const since=(ov-60*(Math.floor(i/2)+1)-i%2*2*Math.min(rate,1))/rate,[x,y,a,d]=PERCH[i],k=1.12;if(since<0)continue;
+    const dur=rate>1?1.1:3.4,q=since/dur,side=i%3===1?-1:1,from=side<0?640:1660,foot=clamp(x,1010,1150),floor=812;
+    if(q>=1)rat(x,y,a,d,k,false,t,i);
+    else if(y>=800)rat(mix(from,x,q),mix(840,y,q),0,-side,k,true,t,i);
+    else if(q<.6)rat(mix(from,foot,q/.6),floor,0,-side,k,true,t,i);
+    else{const u=(q-.6)/.4;rat(mix(foot,x,u),mix(floor,y,u),side*1.35,-side,k,true,t,i)}}}
+function tally(ov,rate){const m=Math.min(10,Math.floor(ov/60));if(!m)return;const q=(ov-m*60)/rate/(rate>1?1.6:4);if(q>=1)return;
+  c.save();c.globalAlpha=Math.min(1,(1-q)*2.5);c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';c.font='800 64px "Avenir Next","Segoe UI",system-ui,sans-serif';c.lineWidth=14;c.strokeStyle=INK;c.fillStyle='#ffd34d';
+  const line=(txt,y)=>{c.strokeText(txt,1080,y);c.fillText(txt,1080,y)};line('\u22125',190-q*70);if(m===10){c.font='800 44px "Avenir Next","Segoe UI",system-ui,sans-serif';line('PATIENT LOST \u221225',250-q*70)}c.restore()}
 const LAST={chair:['...Hello?'],pop:['Is that my time?'],shelf:['So, same time next week?'],clock:['But I had one more thing.'],paper:['Does this count toward my deductible?'],loans:['Wow. I feel so much lighter.'],phone:['Should I get that?']};
 
 function therapist(p,t,zEnd,part='all'){
@@ -646,7 +719,8 @@ function gun(){
   shape('#4a4d57',rr(-78,-20,72,16,3),4);shape('#5b5f6b',rr(-28,-25,48,29,6),4);shape(null,k=>{k.moveTo(-18,-14);k.lineTo(6,-14);k.moveTo(-18,-5);k.lineTo(6,-5)},2.5);
   shape('#4a4d57',poly([18,-22],[31,-31],[27,-12]),3)}
 
-function patient(p,t,z){
+let POSE=null; // where his joints ended up, for the bones underneath
+function patient(p,t,z,part='all'){
   const X=1080,shot=z>0,d=smooth(0,1,p),end=smooth(.8,1,p);
   const ser=B.ser||0,slow=calm.matches?.25:1,still=(shot?.12:1)*(1-ser*.93),tr=(d*d*4+end*4)*slow*still; // the shot freezes him
   const jx=Math.sin(t*31)*tr*.6+Math.sin(t*47)*tr*.4,jy=Math.cos(t*37)*tr*.6;
@@ -654,7 +728,8 @@ function patient(p,t,z){
   const G=B.P,U=G.U,ox=G.ox,bl=G.lean;
   const br=-(B.puff||0)+Math.sin(W(7,mix(1.5,4.6,d)))*mix(2.5,6,d)*(shot?.6:1),lean=bl+flinch+Math.sin(W(8,mix(.5,2.4,d)))*mix(2,10,d)*still;
   const sweater=lerpC([103,122,168],[88,98,134],d),skin=lerpC([226,176,143],[222,190,172],d);
-  chair(X,'#b98134','#d09a48');
+  if(part!=='body')chair(X,'#b98134','#d09a48');
+  if(part==='chair'){chairArms(X,'#a5722c');return}
   for(const s of [-1,1]){const b=Math.abs(Math.sin(W(9,mix(2,11,d))*slow+s))*mix(1,15,d)*(s>0?1:.5)*still;
     const st=(G.step||0)*Math.max(0,Math.sin(t*9+s*1.57))*16,f=b*.5*(1-U/98)+st,kb=b*(1-U/98);
     limb([[X+s*38+ox,625-U],[X+s*mix(56,46,U/98)+ox,682-kb-U*.15-st],[X+s*50+ox,798-f]],40,'#474e63');shape('#e7e2d6',rr(X+s*52-34+ox,788-f,68,29,13))}
@@ -690,7 +765,7 @@ function patient(p,t,z){
       drawDrips([{x:-38,y:-26,L:78,w:4,start:.8,per:4,ph:0,tau:7},{x:-18,y:20,L:42,w:3,start:2,per:5,ph:.4,tau:8}],z,RED)}
   });
   c.restore();
-  chairArms(X,'#a5722c');
+  if(part==='all')chairArms(X,'#a5722c');
   // one hand claws at the sweater, the other ends up in the hair; both drop after the shot
   const cl=smooth(.45,.75,p)*(1-drop),off=a=>[a[0]+ox,a[1]-U],ls=off(onBody(X,lean,X-74,472+br)),lh=toward(off([mix(X-124,X-26,cl)+jx,mix(560,500,cl)+jy]),G.l,G.lw);
   arm(ls,lh,92,84,mix(1,outBend(-1,ls,lh),G.lw),36,sweater);if(B.tissue==='P')tissue(...lh,t);shape(skin,ell(...lh,18,16));if(B.mug){mug(lh[0]-6,lh[1]-12);limb([[lh[0]-16,lh[1]-2],[lh[0]+8,lh[1]-2]],8,skin)}if(cl>.5&&G.lw<.2)for(let i=0;i<3;i++)shape(null,k=>{k.moveTo(lh[0]+4+i*5,lh[1]-9+i*7);k.lineTo(lh[0]+17,lh[1]-8+i*7)},3);
@@ -699,10 +774,11 @@ function patient(p,t,z){
   const rs=off(onBody(X,lean,X+74,472+br));
   arm(rs,hh,106,104,mix(mix(-1,1,smooth(.25,.6,u)),outBend(1,rs,hh),G.rw),36,sweater);shape(skin,ell(...hh,18,17));
   if(u>.7&&G.rw<.2)for(let i=0;i<3;i++)shape(null,k=>{k.moveTo(hh[0]-17,hh[1]-8+i*7);k.lineTo(hh[0]-4,hh[1]-9+i*7)},3);
+  POSE={ls,lh,rs,hh,le:elbow(ls,lh,92,84,mix(1,outBend(-1,ls,lh),G.lw)),re:elbow(rs,hh,106,104,mix(-1,outBend(1,rs,hh),G.rw)),head:onBody(X,lean,X+(lean-bl)*.6,336+br),lean}
 }
 const headSplat=splat(-52,-12,17,.03),headD=[{x:-50,y:-6,L:62,w:7,start:.3,per:2.2,ph:0,tau:3},{x:-40,y:0,L:58,w:5,start:.7,per:3,ph:.4,tau:4},{x:8,y:46,L:26,w:4,start:1.2,per:2.6,ph:.2,tau:4}];
 
-function draw(p,z,t,clock,slot,sd){
+function draw(p,z,t,clock,slot,sd,ov=0,rate=1){
   frameNo++;step=lastT===null?0:clamp(t-lastT,0,.1);lastT=t;
   E=endingFor(sd);const zb=Math.max(0,z-({chair:1,shelf:1.1,clock:CUT,paper:.45,loans:.95,phone:1.25}[E]||0)),bloody=zb>0,SHELF=E==='shelf'; // zb: seconds since the mess began
   B=z>0?(E==='loans'?mindEnd(1,z):NONE):beatAt(clock,slot,p,sd,t);
@@ -725,7 +801,10 @@ function draw(p,z,t,clock,slot,sd){
     const q=1-Math.exp(-Math.max(0,zb-1)/25),y=SHELF?700:815;c.fillStyle=DARK;c.beginPath();c.ellipse(480,y,q*270,q*42,0,0,7);c.fill();c.fillStyle='rgba(255,170,160,.16)';c.beginPath();c.ellipse(530,y-7,q*120,q*9,0,0,7);c.fill()});
   c.fillStyle='rgba(0,0,0,.25)';for(const x of [500,1080]){c.beginPath();c.ellipse(x,815,175,24,0,0,7);c.fill()}
   if(CLOCK&&(z===0||z>.75))blade(p,t,z);if(PAPER)litter(p,z);
-  therapist(p,t,z,(SHELF||LOANS||PHONE)&&shot||PAPER&&z>1.5?'chair':'all');table(t,zb);patient(p,t,zb);if(SHELF&&shot)grab(p,t,z);if(LOANS&&shot)devour(p,t,z);if(PHONE){if(shot)onHold(p,t,z);else creep(p,t)}
+  therapist(p,t,z,(SHELF||LOANS||PHONE)&&shot||PAPER&&z>1.5?'chair':'all');table(t,zb);
+  const m=Math.min(10,Math.floor(ov/60)),mq=ov/60-m,chat=m&&(ov<660||ov%180<60)?smooth(.12,.15,mq%1)*(1-smooth(.8,.84,mq%1)):0;
+  if(ov>=60){patient(p,t,zb,'chair');gnawed(p,t,zb,ov,chat>.4);rats(t,ov,rate)}else patient(p,t,zb);
+  if(SHELF&&shot)grab(p,t,z);if(LOANS&&shot)devour(p,t,z);if(PHONE){if(shot)onHold(p,t,z);else creep(p,t)}
   if(rung)bubble(232,500,232,585,'RING RING',.72);
   if(PAPER){if(shot)shred(p,t,z);else mail(p,t)}
   if(CLOCK&&z>0&&z<=.75)blade(p,t,z);
@@ -742,6 +821,8 @@ function draw(p,z,t,clock,slot,sd){
   if(bloody){flip(()=>{drawSplats(lens,zb,'rgba(158,10,22,.93)');drawDrips(lensD,zb,'#9e0a16')});
     if(E==='gun'&&z<.16&&!calm.matches){c.fillStyle='rgba(255,236,200,'+(1-z/.16)*.7+')';c.fillRect(-3000,-3000,7600,7600)}}
   // last words stay readable on top of the mess
+  if(chat)bubble(1200,196,1128,290,CHAT[m-1],chat);
+  if(ov>=60)tally(ov,rate);
   if(E==='chair')bubble(640,430,585,610,'*BURP*',smooth(3.3,3.45,z)*(1-smooth(4.9,5.1,z)));
   if(PHONE){bubble(400,500,262,596,'Your call is important to us.',smooth(4.3,4.5,z)*(1-smooth(6.2,6.4,z)));if(z>6.4&&ringing(1,z))bubble(232,500,232,585,'RING RING',.72)}
   if(LOANS)bubble(690,330,592,455,'That covered the interest.',smooth(4.1,4.3,z)*(1-smooth(6.3,6.5,z)));
@@ -750,18 +831,18 @@ function draw(p,z,t,clock,slot,sd){
 }
 function frame(now){
   if(!S.plain){
-    const t=now/1000,T=total();let p,z,ck,slot=S.busy,sd=S.seed;
+    const t=now/1000,T=total();let p,z,ck,slot=S.busy,sd=S.seed,rate=1;
     if(preview){
       if(preview.from!==undefined){const s=(now-preview.from)/1000;ck=s;p=clamp(s/30);z=Math.max(0,s-30)}
       else{ck=preview.p*30;p=clamp(preview.p);z=preview.p>1?(preview.p-1)*200:0}
-      slot=4.8;sd=preview.seed||sd
+      slot=4.8;sd=preview.seed||sd;if(z>13){rate=20;z=60+(z-13)*20} // the preview fast-forwards the overtime
     }else{const e=ck=elapsed();p=clamp(e/T);z=Math.max(0,e-T)}
-    draw(p,z,t,ck,slot,sd)}
+    draw(p,z,t,ck,slot,sd,S.rats?z:0,rate)}
   requestAnimationFrame(frame)}
 
 /* a worker keeps dings on time when the tab is in the background */
 try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),200)'])));w.onmessage=tick;w.onerror=()=>setInterval(tick,200)}catch(e){setInterval(tick,200)}
-picker();drawDings();marks();view();tick();requestAnimationFrame(frame);
+picker();scoreboard();drawDings();marks();view();tick();requestAnimationFrame(frame);
 </script>
 </body>
 </html>
