@@ -67,6 +67,7 @@ input[type=range]{flex:1;min-width:120px;padding:0;accent-color:var(--accent)}
     <div class="row"><label for="talk">Speech bubbles</label><input id="talk" type="checkbox"></div>
     <h2>Running over</h2>
     <div class="row"><label for="rats">Rats and points</label><input id="rats" type="checkbox"></div>
+    <div class="row"><label for="squeak">Squeak each minute over</label><button id="testSqueak">Test</button><input id="squeak" type="checkbox"></div>
     <p class="hint">Press Reset within a minute of time, or in the last 5 minutes, for +10. Each full minute over costs 5 and sends 2 more rats. At 10 minutes the patient is gone, which costs 25 more. Sessions set under 10 minutes are practice and don't count.</p>
     <div id="score" class="hint"></div>
     <div class="row"><button id="clearScore">Clear score</button></div>
@@ -97,7 +98,7 @@ const smooth=(a,b,v)=>{v=clamp((v-a)/(b-a));return v*v*(3-2*v)};
 
 /* ---------- state ---------- */
 const KEY='session-timer-v1';
-const defaults={len:50,vol:.6,endSound:'bowl',plain:false,busy:16,talk:true,rats:true,score:0,streak:0,best:0,lost:0,note:'',ending:'shuffle',seed:1+Math.floor(Math.random()*1e6),running:false,startedAt:0,accum:0,
+const defaults={len:50,vol:.6,endSound:'bowl',plain:false,busy:16,talk:true,rats:true,squeak:true,score:0,streak:0,best:0,lost:0,note:'',ending:'shuffle',seed:1+Math.floor(Math.random()*1e6),running:false,startedAt:0,accum:0,
   dings:[{at:25,mode:'in',sound:'bell',on:true},{at:10,mode:'left',sound:'bell',on:true},{at:5,mode:'left',sound:'double',on:true}]};
 let S={...defaults};
 try{S={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
@@ -135,6 +136,10 @@ function sound(name){
   if(name==='paper'){for(let i=0;i<22;i++)noise(t+i*.08,.09,6000,.45);tone(75,t+3.2,.25,1);noise(t+3.2,.12,900,.8)}
   if(name==='loans'){slide(t+.3,.6,60,170,.5,'sawtooth');slide(t+.85,2,170,120,.5,'sawtooth');for(let i=0;i<18;i++)noise(t+.95+i*.1,.1,1800+i%3*900,.6);[1568,2093].forEach((f,i)=>tone(f,t+4+i*.09,.7,.35))}
   if(name==='phone'){const ring=(w,d)=>{for(let i=0;i<d*20;i++)tone(i%2?1320:1100,w+i*.05,.09,.3)};ring(t,.4);slide(t+.4,.8,120,320,.5,'sawtooth');for(let i=0;i<7;i++)noise(t+1.25+i*.27,.2,1600,.65);tone(440,t+4.2,.9,.25);tone(350,t+4.2,.9,.25);ring(t+6.5,.8)}
+  if(name==='nudge')tone(660,t,.9,.14); // the plain clock's version: nothing a patient would ask about
+  if(name==='squeak')for(const [d,f] of [[0,2500],[.13,2900],[.3,2300]]){const o=ac.createOscillator(),g=ac.createGain(),w=t+d;o.type='triangle';
+    o.frequency.setValueAtTime(f,w);o.frequency.exponentialRampToValueAtTime(f*1.45,w+.035);o.frequency.exponentialRampToValueAtTime(f*.9,w+.1);
+    g.gain.setValueAtTime(.0001,w);g.gain.exponentialRampToValueAtTime(.16*S.vol+.0002,w+.015);g.gain.exponentialRampToValueAtTime(.0001,w+.11);o.connect(g).connect(ac.destination);o.start(w);o.stop(w+.13)}
   if(name==='gunshot'){
     const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*1.4,ac.sampleRate),a=b.getChannelData(0);
     for(let i=0;i<a.length;i++){const s=i/ac.sampleRate;a[i]=(Math.random()*2-1)*(Math.exp(-s*28)+.18*Math.exp(-s*4))}
@@ -147,7 +152,9 @@ const fmt=s=>{s=Math.max(0,s);const m=Math.floor(s/60);return m+':'+String(Math.
 function tick(){
   const e=elapsed(),T=total();
   if(S.running&&e>last){
+    const late=Math.floor((e-T)/60);
     if(last<T&&e>=T)sound(endSound());
+    else if(S.squeak&&late>=1&&late<=10&&late>Math.floor((last-T)/60))sound(S.plain?'nudge':'squeak');
     else{ // after a laptop sleep only the most recent missed ding plays
       const due=S.dings.filter(d=>{const a=dingAt(d);return d.on&&a>0&&a<T&&a>last&&a<=e}).sort((a,b)=>dingAt(b)-dingAt(a))[0];
       if(due)sound(due.sound)}
@@ -237,6 +244,7 @@ $('scrub').oninput=e=>{preview={p:+e.target.value};tick()};
 $('play').onclick=()=>{preview={from:performance.now(),seed:newSeed()};tick()};
 $('playRats').onclick=()=>{preview={from:performance.now()-44000,seed:newSeed()};if(S.plain)swap();$('panel').hidden=true;tick()};
 $('rats').checked=S.rats;$('rats').onchange=e=>{S.rats=e.target.checked;changed()};
+$('squeak').checked=S.squeak;$('squeak').onchange=e=>{S.squeak=e.target.checked;changed()};$('testSqueak').onclick=()=>sound('squeak');
 $('clearScore').onclick=()=>{S.score=S.streak=S.best=S.lost=0;S.note='';save();scoreboard();tick()};
 $('live').onclick=()=>{preview=null;tick()};
 
